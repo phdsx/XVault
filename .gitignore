@@ -1,0 +1,14 @@
+/target/
+/dist/
+*.log
+*.exe
+*.zip
+*.pdb
+*.sqlite*
+*.db*
+*.part
+session/
+XVault/
+.env*
+*cookie*
+*.har

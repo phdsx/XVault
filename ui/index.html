@@ -1,0 +1,1052 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https://pbs.twimg.com; media-src 'self' https://video.twimg.com"
+  />
+  <title>X 收藏助手</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      display: flex;
+      height: 100vh;
+      background: #111216;
+      color: #f1f1f7;
+      font:
+        14px "Segoe UI",
+        "Microsoft YaHei UI",
+        sans-serif;
+      --muted: #999caa;
+      --line: #292b33;
+      --accent: #b29bff;
+      color-scheme: dark;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      outline: none;
+      background: none;
+      border-radius: 9px;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 13px;
+      white-space: nowrap;
+    }
+    button:hover,
+    select:hover {
+      background: #30313d;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus {
+      outline: 2px solid #9682ff;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    svg {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      vertical-align: middle;
+    }
+    aside {
+      display: flex;
+      flex-direction: column;
+      background: #191a20;
+      width: 214px;
+      padding: 24px 14px 14px;
+      border-right: 1px solid var(--line);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin: 0 9px 35px;
+      font-size: 18px;
+      font-weight: 650;
+    }
+    .brand svg {
+      width: 34px;
+      height: 34px;
+    }
+    aside button {
+      width: 100%;
+      justify-content: flex-start;
+      color: #c2c4ce;
+      margin: 2px 0;
+      gap: 12px;
+      padding: 11px 13px;
+    }
+    aside button span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    small {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    aside small {
+      margin-left: auto;
+    }
+    aside button.on {
+      background: #302a48;
+      color: #c8baff;
+    }
+    button.on small {
+      color: inherit;
+    }
+    .label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 18px 10px 9px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .label button {
+      width: auto;
+      padding: 4px;
+    }
+    #cats {
+      overflow: auto;
+      flex: 1;
+    }
+    .bottom {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    header,
+    .row,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header {
+      padding: 22px 28px 20px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 23px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    header small {
+      background: #24262f;
+      border-radius: 6px;
+      padding: 3px 7px;
+    }
+    #search {
+      margin-left: auto;
+      background: #1c1d24;
+      border: 1px solid var(--line);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 0 11px;
+      color: var(--muted);
+      border-radius: 10px;
+    }
+    input {
+      padding: 10px;
+      background: #21222b;
+    }
+    #search input {
+      width: clamp(130px, 18vw, 320px);
+      padding: 10px 0;
+      color: white;
+      background: transparent;
+      outline: none;
+    }
+    .primary {
+      background: #8765eb;
+      color: white;
+      font-weight: 550;
+    }
+    .primary:hover {
+      background: #987afa;
+    }
+    .bar {
+      border-bottom: 1px solid var(--line);
+      padding: 0 28px 13px;
+    }
+    .bar button {
+      color: var(--muted);
+      padding: 7px 12px;
+    }
+    .bar button.on,
+    .bar button:hover {
+      background: #292a33;
+      color: white;
+    }
+    select,
+    .outline {
+      border: 1px solid #34353f;
+      padding: 8px 11px;
+      background: #1b1c22;
+      font-size: 13px;
+    }
+    option {
+      background: #23242b;
+    }
+    .right {
+      margin-left: auto;
+    }
+    .bar {
+      gap: 4px;
+    }
+    #content {
+      overflow: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    #grid {
+      columns: 4 210px;
+      column-gap: 16px;
+      padding: 18px 26px;
+    }
+    article {
+      border-radius: 13px;
+      overflow: hidden;
+      break-inside: avoid;
+      background: #1d1f26;
+      border: 1px solid #2c2d37;
+      margin-bottom: 16px;
+      cursor: pointer;
+      position: relative;
+    }
+    article:hover {
+      border-color: #69627c;
+    }
+    article.chosen {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    article img {
+      width: 100%;
+      min-height: 130px;
+      max-height: 400px;
+      object-fit: cover;
+      display: block;
+      background: #252631;
+    }
+    article input {
+      position: absolute;
+      top: 9px;
+      left: 9px;
+      width: 19px;
+      height: 19px;
+      cursor: pointer;
+      accent-color: #9070ff;
+    }
+    article b {
+      position: absolute;
+      top: 13px;
+      right: 12px;
+      padding: 4px 7px;
+      background: #14151bc9;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    article p {
+      line-height: 1.6;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin: 12px 13px 6px;
+      overflow-wrap: anywhere;
+    }
+    article.text p {
+      margin-top: 44px;
+      -webkit-line-clamp: 8;
+    }
+    article .row {
+      padding: 4px 12px 13px;
+    }
+    article small {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    .state {
+      color: #bcadf3;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .done,
+    .found {
+      color: #6ed7b3;
+    }
+    .error,
+    .lost {
+      color: #ff938b;
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 14px 24px;
+      background: #191a20;
+      gap: 7px;
+    }
+    footer button {
+      padding: 9px 10px;
+      font-size: 13px;
+    }
+    #empty {
+      text-align: center;
+      margin: auto;
+      padding: 0 15px 50px;
+    }
+    #empty > svg {
+      width: 234px;
+      height: 166px;
+    }
+    h2 {
+      font-size: 20px;
+      margin: 13px 0 10px;
+    }
+    #empty p,
+    dialog p {
+      color: #aaabbb;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #empty button {
+      margin-top: 22px;
+      padding: 11px 20px;
+    }
+    dialog {
+      color: inherit;
+      background: #1b1c23;
+      border: 1px solid #393b46;
+      border-radius: 17px;
+      width: 450px;
+      max-height: 90vh;
+      padding: 24px;
+      box-shadow: 0 20px 90px #0007;
+    }
+    dialog::backdrop {
+      background: #06070bc9;
+    }
+    dialog h3 {
+      font-size: 17px;
+      margin-bottom: 16px;
+    }
+    dialog .row {
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    dialog input,
+    dialog select {
+      width: 100%;
+      margin-top: 12px;
+    }
+    dialog img,
+    video {
+      display: block;
+      margin: auto;
+      max-width: 100%;
+      max-height: 55vh;
+      border-radius: 10px;
+    }
+    dialog.zoom {
+      width: 90vw;
+    }
+    dialog.zoom p {
+      margin: 13px 0;
+      max-height: 13vh;
+      overflow: auto;
+    }
+    dialog.zoom img {
+      cursor: zoom-in;
+    }
+    dialog.zoom img.big {
+      max-width: none;
+      max-height: none;
+      cursor: zoom-out;
+    }
+    .viewer {
+      overflow: auto;
+      max-height: 57vh;
+      background: #101115;
+    }
+    #toast {
+      position: fixed;
+      bottom: 85px;
+      left: 50%;
+      transform: translateX(-40%);
+      padding: 12px 19px;
+      border: 1px solid #464555;
+      background: #292935;
+      box-shadow: 0 6px 36px #0006;
+      border-radius: 10px;
+      z-index: 3;
+    }
+    #status {
+      font-size: 13px;
+      color: #c6bbfa;
+      background: #27233a;
+      padding: 10px 28px;
+      cursor: pointer;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    ::-webkit-scrollbar {
+      width: 9px;
+      height: 9px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3a3b46;
+      border-radius: 8px;
+    }
+    @media (max-width: 1050px) {
+      aside {
+        width: 176px;
+        padding-inline: 9px;
+      }
+      header,
+      .bar,
+      footer {
+        padding-inline: 15px;
+      }
+      footer button {
+        padding-inline: 7px;
+      }
+      .bar button {
+        padding-inline: 8px;
+      }
+    }
+    #pager{display:flex;align-items:center;gap:8px;padding:8px 24px;border-top:1px solid var(--line);font-size:13px}
+    #pager button,#pager select,#pager input{padding:6px 9px;font-size:13px}
+    #pager input{width:58px;text-align:center}
+    #pager input::-webkit-inner-spin-button{appearance:none}
+    #pager span{color:var(--muted)}
+  </style>
+  <aside>
+    <div class="brand">
+      <svg viewBox="0 0 36 36">
+        <rect width="36" height="36" rx="10" fill="#8d6aff" />
+        <path d="M10 9h16v19l-8-5-8 5Z" fill="white" />
+        <path d="m14 12 8 8m0-8-8 8" stroke="#8864f2" stroke-width="2" /></svg
+      >X 收藏助手
+    </div>
+    <nav id="nav"></nav>
+    <div class="label">
+      我的分类<button
+        data-op="create"
+        title="新建分类"
+        data-icon="plus"
+      ></button>
+    </div>
+    <div id="cats"></div>
+    <div class="bottom">
+      <button data-op="folder" data-icon="folder">下载目录</button
+      ><button data-op="settings" data-icon="gear">设置</button>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <h1 id="heading">全部收藏</h1>
+      <small id="count">0</small
+      ><button
+        id="remove"
+        hidden
+        data-icon="trash"
+        title="删除分类"
+        data-op="remove"
+      ></button
+      ><label id="search"
+        ><i data-icon="search"></i
+        ><input
+          type="search"
+          id="q"
+          placeholder="搜索配文、作者或分类" /></label
+      ><button class="primary" data-op="sync" data-icon="sync">同步收藏</button>
+    </header>
+    <div class="row bar" id="filters">
+      <button class="on" data-kind="">全部</button
+      ><button data-kind="photo">图片</button
+      ><button data-kind="video">视频</button
+      ><button data-kind="gif">GIF</button
+      ><button data-kind="text">文字</button>
+      <select class="right" id="state">
+        <option value="">所有状态</option>
+        <option value="new">未下载</option>
+        <option value="ok">已下载</option>
+        <option value="manual">手动标记</option>
+        <option value="found">本地已有</option>
+        <option value="lost">文件异常</option>
+        <option value="error">下载失败</option></select
+      ><select id="sort">
+        <option>收藏顺序</option>
+        <option>最新发布</option>
+        <option>最早发布</option>
+      </select>
+    </div>
+    <div hidden id="status" title="点击隐藏"></div>
+    <div id="content">
+      <div id="grid"></div>
+      <div id="empty" hidden></div>
+
+    </div>
+    <div id="pager" hidden>
+      <span id="range"></span><button id="selectPage">选择本页</button>
+      <select class="right" id="size" aria-label="每页条数"><option value="24">24 项 / 页</option><option value="48">48 项 / 页</option><option value="96">96 项 / 页</option></select>
+      <button id="first">首页</button><button id="prev">上一页</button>
+      <input id="jump" type="number" min="1" title="输入页码后按回车" aria-label="当前页">
+      <span id="pages"></span><button id="next">下一页</button><button id="last">末页</button>
+    </div>
+    <footer>
+      <button data-op="all" data-icon="check" id="all">全选</button
+      ><small id="selected">已选 0 项</small
+      ><button class="right" data-op="cat" data-icon="folder">分类</button
+      ><button data-op="mark" data-icon="tick">标记</button
+      ><button id="queueBtn" data-op="retry" hidden>重试失败项</button
+      ><button
+        class="primary"
+        data-op="download"
+        data-icon="down"
+        id="download"
+      >
+        下载所选
+      </button>
+    </footer>
+  </main>
+  <dialog id="modal"></dialog>
+  <div id="toast" hidden></div>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      modal = $("modal");
+    const paths = {
+      plus: "M12 5v14M5 12h14",
+      star: "M6 4Q6 3 8 3H16Q18 3 18 5V21L12 17 6 21Z",
+      folder: "M3 5h7l2 3h9v12H3Z",
+      down: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+      tick: "M4 12l5 5L20 6",
+      search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
+      sync: "M4 10a8 8 0 0 1 14-4l2 3m0-6v6h-6M20 14a8 8 0 0 1-14 4l-2-3m0 6v-6h6",
+      gear: "M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+      check: "M3 3h18v18H3ZM7 12l3 3 7-7",
+      trash: "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3",
+      queue: "M4 6h16M4 12h9M4 18h7M18 11v10m-3-3 3 3 3-3",
+    };
+    const icon = (k) =>
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+      paths[k] +
+      '"/></svg>';
+    document
+      .querySelectorAll("[data-icon]")
+      .forEach((b) => b.insertAdjacentHTML("afterbegin", icon(b.dataset.icon)));
+    const esc = (x) =>
+      String(x ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    const send = (op, opt = {}) =>
+      window.ipc.postMessage(JSON.stringify({ op, ...opt }));
+    let items = [],
+      cats = [],
+      root = "",
+      view = "all",
+      kind = "",
+      rows = [],
+      chosen = new Set(),
+      index = new Map(),
+      pageNo = 1,
+      timer,
+      refresh;
+    const labels = {
+        new: "未下载",
+        manual: "手动标记",
+        wait: "等待中",
+        busy: "下载中",
+        done: "已下载",
+        found: "本地已有",
+        lost: "文件异常",
+        error: "下载失败",
+      },
+      types = { text: "文字", photo: "图片", video: "▶ 视频", gif: "▶ GIF" };
+    const local = (m) => ["done", "found"].includes(m.state),
+      ok = (m) => local(m) || m.state === "manual",
+      queued = (m) => ["busy", "wait", "error"].includes(m.state);
+    function toast(s) {
+      clearTimeout(timer);
+      $("toast").textContent = s;
+      $("toast").hidden = false;
+      timer = setTimeout(() => ($("toast").hidden = true), 3800);
+    }
+    function receive(v) {
+      if (v.error) return toast(v.error);
+      if (v.items) {
+        items = v.items;
+        cats = v.cats;
+        root = v.root;
+        index = new Map(items.map((m) => [m.id, m]));
+        render();
+        return;
+      }
+      if (v.sync) {
+        $("status").hidden = false;
+        $("status").textContent = v.sync;
+        if (v.end) {
+          clearTimeout(refresh);
+          refresh = null;
+          send("refresh");
+        } else if (!refresh)
+          refresh = setTimeout(() => {
+            refresh = null;
+            send("refresh");
+          }, 1500);
+        return;
+      }
+      if (v.id && index.has(v.id)) {
+        Object.assign(index.get(v.id), v);
+        if (v.state === "busy") {
+          const el = $("s" + v.id);
+          if (el) el.textContent = v.msg;
+        } else render();
+      }
+    }
+    function sidebar() {
+      const nav = [
+        ["all", "star", "全部收藏", items.length],
+        ["queue", "queue", "下载队列", items.filter(queued).length],
+        ["done", "tick", "已下载", items.filter(ok).length],
+      ];
+      function btn([k, i, t, n]) {
+        return (
+          '<button data-view="' +
+          esc(k) +
+          '" class="' +
+          (k === view ? "on" : "") +
+          '">' +
+          icon(i) +
+          "<span>" +
+          esc(t) +
+          "</span><small>" +
+          n +
+          "</small></button>"
+        );
+      }
+      $("nav").innerHTML = nav.map(btn).join("");
+      $("cats").innerHTML = ["", ...cats]
+        .map((c) =>
+          btn([
+            "#" + c,
+            "folder",
+            c || "未分类",
+            items.filter((m) => m.cat === c).length,
+          ]),
+        )
+        .join("");
+      $("heading").textContent =
+        nav.find((n) => n[0] === view)?.[2] || view.slice(1) || "未分类";
+      $("remove").hidden = !view.startsWith("#") || view === "#";
+    }
+    function selectUI() {
+      $("selected").textContent = "已选 " + chosen.size + " 项";
+      $("all").innerHTML =
+        icon("check") +
+        (chosen.size && chosen.size === rows.length ? "取消全选" : "全选所有页");
+      $("download").innerHTML =
+        icon("down") + (chosen.size ? "下载所选" : "下载全部结果");
+      $("queueBtn").hidden = view !== "queue";
+      for (const b of document.querySelectorAll("footer button"))
+        b.disabled =
+          !rows.length ||
+          (!chosen.size && ["mark", "cat"].includes(b.dataset.op));
+    }
+    function render(reset = false) {
+      sidebar();
+      const q = $("q").value.toLowerCase().trim(),
+        s = $("state").value;
+      rows = items.filter(
+        (m) =>
+          (view === "all" ||
+            (view === "done"
+              ? ok(m)
+              : view === "queue"
+                ? queued(m)
+                : "#" + m.cat === view)) &&
+          (!kind || m.kind === kind) &&
+          (!s || (s === "ok" ? ok(m) : s === m.state)) &&
+          (!q ||
+            [m.title, "@" + m.author, m.cat, m.id]
+              .join(" ")
+              .toLowerCase()
+              .includes(q)),
+      );
+      const sort = $("sort").selectedIndex;
+      if (sort)
+        rows.sort(
+          (a, b) => a.date.localeCompare(b.date) * (sort === 1 ? -1 : 1),
+        );
+      if (reset) {
+        pageNo = 1;
+        chosen.clear();
+        $("content").scrollTop = 0;
+      } else
+        chosen = new Set(rows.filter((m) => chosen.has(m.id)).map((m) => m.id));
+      $("count").textContent = rows.length;
+      selectUI();
+      drawPage();
+      $("empty").hidden = !!rows.length;
+      if (!rows.length)
+        $("empty").innerHTML = items.length
+          ? "<h2>" +
+            (view === "queue" ? "暂无下载任务" : "这里还没有内容") +
+            "</h2><p>试试其他分类或筛选条件</p>"
+          : '<svg viewBox="0 0 234 166"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#b7a4ff"/><stop offset="1" stop-color="#6541c0"/></linearGradient></defs><ellipse cx="115" cy="147" rx="79" ry="8" fill="#0b0c10"/><g transform="rotate(-16 83 92)"><rect x="39" y="35" width="88" height="102" rx="12" fill="#38344d" stroke="#72658f"/><circle cx="65" cy="61" r="9" fill="#edd4b4"/><path d="M45 110 69 79 94 111Z" fill="#8473ae"/></g><g transform="rotate(14 162 91)"><rect x="115" y="42" width="84" height="94" rx="11" fill="#343948" stroke="#596483"/><path d="M157 72v30l24-15Z" fill="#a6b7ee"/></g><rect x="76" y="22" width="83" height="118" rx="13" fill="url(#g)" stroke="#c2aeff"/><path d="M101 53h33v48l-16-11-17 11Z" fill="#f0eaff"/><path d="M188 12v20m-10-10h20M22 42v12m-6-6h12" stroke="#baadfc" stroke-width="3" stroke-linecap="round"/></svg><h2>把 X 书签收进本地收藏库</h2><p>登录后同步图片、视频和文字，按分类保存到电脑。<br>分类和下载标记只保存在本机。</p><button class="primary" data-op="sync">' +
+            icon("sync") +
+            "登录 X 并同步</button>";
+    }
+    const pageSize = () => Number($("size").value);
+    const numPages = () => Math.max(1, Math.ceil(rows.length/pageSize()));
+    const pageRows = () => rows.slice((pageNo-1)*pageSize(),pageNo*pageSize());
+    function pageSelection(){
+      $("selectPage").textContent=pageRows().every(m=>chosen.has(m.id))?"取消本页":"选择本页";
+    }
+    function drawPage(){
+      pageNo=Math.max(1,Math.min(pageNo,numPages()));
+      const page=pageRows();
+      $("pager").hidden=!rows.length;
+      $("jump").max=numPages();
+      $("jump").value=pageNo;
+      $("pages").textContent="/ "+numPages()+" 页";
+      $("range").textContent=((pageNo-1)*pageSize()+1)+"–"+Math.min(pageNo*pageSize(),rows.length)+" / "+rows.length;
+      $("prev").disabled=$("first").disabled=pageNo===1;
+      $("next").disabled=$("last").disabled=pageNo===numPages();
+      pageSelection();
+      $("grid").innerHTML="";
+      $("grid").insertAdjacentHTML(
+        "beforeend",
+        page
+          .map(
+            (m) =>
+              '<article class="' +
+              m.kind +
+              (chosen.has(m.id) ? " chosen" : "") +
+              '" data-id="' +
+              m.id +
+              '">' +
+              (m.thumb
+                ? '<img loading="lazy" src="' +
+                  esc(local(m) && m.kind === "photo" ? "/" + m.id : m.thumb) +
+                  '" alt="">'
+                : "") +
+              '<input type="checkbox" ' +
+              (chosen.has(m.id) ? "checked" : "") +
+              "><b>" +
+              types[m.kind] +
+              "</b><p>" +
+              esc(m.title || "@" + m.author) +
+              '</p><div class="row"><small>@' +
+              esc(m.author) +
+              '</small><span title="' +
+              esc(m.msg) +
+              '" class="state right ' +
+              m.state +
+              '" id="s' +
+              m.id +
+              '">' +
+              esc(m.state === "busy" ? m.msg : labels[m.state]) +
+              "</span></div></article>",
+          )
+          .join(""),
+      );
+    }
+    function go(n){
+      pageNo=Math.trunc(Number(n))||1;
+      drawPage();
+      $("content").scrollTop=0;
+    }
+    $("first").onclick=()=>go(1);
+    $("last").onclick=()=>go(numPages());
+    $("prev").onclick=()=>go(pageNo-1);
+    $("next").onclick=()=>go(pageNo+1);
+    $("jump").onkeydown=e=>{if(e.key==="Enter")go(e.target.value)};
+    $("jump").onchange=e=>go(e.target.value);
+    $("size").onchange=()=>go(1);
+    $("selectPage").onclick=()=>{
+      const page=pageRows(),remove=page.every(m=>chosen.has(m.id));
+      page.forEach(m=>remove?chosen.delete(m.id):chosen.add(m.id));
+      selectUI();drawPage();
+    };
+    function show(title, body, actions = [], zoom = false) {
+      modal.className = zoom ? "zoom" : "";
+      modal.innerHTML =
+        "<h3>" +
+        esc(title) +
+        "</h3>" +
+        body +
+        '<div class="row"><button class="outline right" id="close">关闭</button>' +
+        actions
+          .map(
+            ([s], i) =>
+              '<button class="' +
+              (i === actions.length - 1 ? "primary" : "outline") +
+              '" id="act' +
+              i +
+              '">' +
+              s +
+              "</button>",
+          )
+          .join("") +
+        "</div>";
+      $("close").onclick = () => modal.close();
+      actions.forEach(
+        ([, fn], i) =>
+          ($("act" + i).onclick = () => {
+            modal.close();
+            fn();
+          }),
+      );
+      modal.showModal();
+    }
+    modal.onclose = () => {
+      if (!modal.open) modal.innerHTML = "";
+    };
+    function preview(m) {
+      const src = esc(local(m) ? "/" + m.id : m.url),
+        pic = m.kind === "photo";
+      const body =
+        m.kind === "text"
+          ? ""
+          : !src
+            ? "<p>网页未提供可播放地址，请重新同步。</p>"
+            : '<div class="viewer">' +
+              (pic
+                ? '<img id="zoom" src="' + src + '">'
+                : '<video controls autoplay playsinline src="' +
+                  src +
+                  '"></video>') +
+              "</div>";
+      const actions = [
+        ["设置分类", () => category([m.id])],
+        [
+          m.state === "manual" ? "撤销标记" : "标记已下载",
+          () => send(m.state === "manual" ? "unmark" : "mark", { ids: [m.id] }),
+        ],
+      ];
+      if (local(m))
+        actions.splice(1, 1, ["打开目录", () => send("folder", { id: m.id })]);
+      else if (m.state === "wait")
+        actions.push(["取消排队", () => send("cancel", { ids: [m.id] })]);
+      else if (!ok(m) && m.state !== "busy")
+        actions.push(["下载", () => download([m.id])]);
+      show(
+        "@" +
+          m.author +
+          "   ·   " +
+          m.date +
+          "   ·   " +
+          (m.cat || "未分类") +
+          "   ·   " +
+          labels[m.state],
+        body +
+          "<p>" +
+          esc(m.title) +
+          "</p><small>" +
+          esc(m.msg || m.path) +
+          "</small>",
+        actions,
+        true,
+      );
+      if ($("zoom"))
+        $("zoom").onclick = () => $("zoom").classList.toggle("big");
+    }
+    function category(ids) {
+      show(
+        "移动到分类",
+        '<select id="category">' +
+          ["", ...cats]
+            .map(
+              (c) =>
+                '<option value="' +
+                esc(c) +
+                '">' +
+                esc(c || "未分类") +
+                "</option>",
+            )
+            .join("") +
+          "</select>",
+        [["确认移动", () => send("cat", { ids, cat: $("category").value })]],
+      );
+    }
+    function download(ids) {
+      const list = ids.filter(
+        (id) => !["manual", "busy", "wait"].includes(index.get(id).state),
+      );
+      if (!list.length) return toast("没有可加入队列的内容");
+      show(
+        "下载到本地",
+        "<p>检查 " +
+          list.length +
+          ' 个附件，跳过已下载和本地已有文件。<br>按分类和作者分目录保存，视频优先选最高码率 MP4。</p><p style="margin-top:16px">' +
+          esc(root) +
+          "</p>",
+        [
+          ["更改目录", () => send("choose")],
+          [
+            "开始下载",
+            () => {
+              send("download", { ids: list });
+              toast("已提交下载检查，可在下载队列查看进度");
+            },
+          ],
+        ],
+      );
+    }
+    document.addEventListener("click", (e) => {
+      const card = e.target.closest("article");
+      if (card) {
+        const id = card.dataset.id;
+        if (e.target.tagName === "INPUT") {
+          e.target.checked ? chosen.add(id) : chosen.delete(id);
+          card.classList.toggle("chosen", chosen.has(id));pageSelection();
+          selectUI();
+        } else preview(index.get(id));
+        return;
+      }
+      const b = e.target.closest("button");
+      if (!b) return;
+      const d = b.dataset,
+        ids = [...chosen];
+      if (d.view !== undefined) {
+        view = d.view;
+        $("q").value = $("state").value = "";
+        kind = "";
+        document
+          .querySelectorAll("[data-kind]")
+          .forEach((t) => t.classList.toggle("on", !t.dataset.kind));
+        render(true);
+        return;
+      }
+      if (d.kind !== undefined) {
+        kind = d.kind;
+        document
+          .querySelectorAll("[data-kind]")
+          .forEach((t) => t.classList.toggle("on", t === b));
+        render(true);
+        return;
+      }
+      switch (d.op) {
+        case "all":
+          chosen =
+            chosen.size === rows.length
+              ? new Set()
+              : new Set(rows.map((m) => m.id));
+          render();
+          break;
+        case "create":
+          show(
+            "新建分类",
+            '<input autofocus id="name" maxlength="32" placeholder="输入分类名称">',
+            [["创建", () => send("create", { cat: $("name").value })]],
+          );
+          $("name").onkeydown = (e) => {
+            if (e.key === "Enter" && !e.isComposing) $("act0").click();
+          };
+          break;
+        case "remove":
+          show("删除分类", "<p>内容将移至未分类，已下载的文件会保留。</p>", [
+            [
+              "删除",
+              () => {
+                send("remove", { cat: view.slice(1) });
+                view = "all";
+              },
+            ],
+          ]);
+          break;
+        case "cat":
+          category(ids);
+          break;
+        case "mark":
+          show(
+            "下载标记",
+            "<p>手动标记的内容会跳过下载。撤销只影响手动标记。</p>",
+            [
+              ["撤销标记", () => send("unmark", { ids })],
+              ["标记已下载", () => send("mark", { ids })],
+            ],
+          );
+          break;
+        case "retry":
+          download(rows.filter((m) => m.state === "error").map((m) => m.id));
+          break;
+        case "download":
+          download(ids.length ? ids : rows.map((m) => m.id));
+          break;
+        case "settings":
+          show(
+            "设置 · XVault 1.0",
+            "<p>下载目录<br>" +
+              esc(root) +
+              '</p><p style="margin-top:16px">更改目录只影响之后的下载。重新检查可发现已删除或大小发生变化的文件。</p>',
+            [
+              [
+                "检查文件",
+                () => {
+                  send("load");
+                  toast("已请求检查本地文件");
+                },
+              ],
+              ["选择目录", () => send("choose")],
+            ],
+          );
+          break;
+        case "folder":
+          send("folder");
+          break;
+        case "sync":
+          send("sync");
+          $("status").hidden = false;
+          $("status").textContent =
+            "请在 X 窗口登录并打开书签页，关闭窗口可停止同步。";
+          break;
+      }
+    });
+    $("q").oninput =
+      $("sort").onchange =
+      $("state").onchange =
+        () => render(true);
+    $("status").onclick = () => ($("status").hidden = true);
+    send("load");
+  </script>
+</html>
