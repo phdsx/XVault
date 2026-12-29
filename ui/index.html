@@ -454,6 +454,23 @@
     #pager input{width:58px;text-align:center}
     #pager input::-webkit-inner-spin-button{appearance:none}
     #pager span{color:var(--muted)}
+    .tiles{display:grid;gap:2px;grid-template-columns:repeat(2,minmax(0,1fr));aspect-ratio:1.12;grid-auto-rows:minmax(0,1fr)}
+    .tiles.n3 .tile:first-child{grid-row:span 2}
+    .tile{position:relative;display:block;background:#252631;overflow:hidden}
+    .tiles .tile img{height:100%;min-height:0;max-height:none}
+    .tile:hover img{filter:brightness(1.13)}
+    .tile em{font:600 16px system-ui;position:absolute;inset:0;display:grid;place-items:center;background:#090a113d;color:white;text-shadow:0 1px 4px black}
+    .tile em.extra{background:#10111a9c;font-size:22px}
+    article b{pointer-events:none;font-size:12px;background:#101119e0}
+    .gallery{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:10px}
+    .strip{display:flex;gap:5px;overflow:auto;max-width:65%;padding:3px}
+    .strip button{padding:0;position:relative;flex:none;width:54px;height:46px;overflow:hidden;border:2px solid transparent;background:#30313d}
+    .strip button.current{border-color:#b29bff}
+    dialog.zoom .strip img{width:100%;height:100%;object-fit:cover;cursor:pointer;border-radius:5px}
+    .strip span{position:absolute;bottom:0;right:0;padding:1px 4px;font-size:11px;background:#111a}
+    .gallery strong{white-space:nowrap;font-size:13px}
+    dialog.zoom:has(.gallery) .viewer,dialog.zoom:has(.gallery) .viewer :is(video,img:not(.big)){max-height:44vh}
+    dialog.zoom small{display:block;overflow-wrap:anywhere}
   </style>
   <aside>
     <div class="brand">
@@ -494,7 +511,7 @@
           type="search"
           id="q"
           placeholder="搜索配文、作者或分类" /></label
-      ><button class="primary" data-op="sync" data-icon="sync">同步收藏</button>
+      ><button class="primary" data-op="sync" data-icon="sync">同步新增</button>
     </header>
     <div class="row bar" id="filters">
       <button class="on" data-kind="">全部</button
@@ -524,7 +541,7 @@
     </div>
     <div id="pager" hidden>
       <span id="range"></span><button id="selectPage">选择本页</button>
-      <select class="right" id="size" aria-label="每页条数"><option value="24">24 项 / 页</option><option value="48">48 项 / 页</option><option value="96">96 项 / 页</option></select>
+      <select class="right" id="size" aria-label="每页条数"><option value="24">24 帖 / 页</option><option value="48">48 帖 / 页</option><option value="96">96 帖 / 页</option></select>
       <button id="first">首页</button><button id="prev">上一页</button>
       <input id="jump" type="number" min="1" title="输入页码后按回车" aria-label="当前页">
       <span id="pages"></span><button id="next">下一页</button><button id="last">末页</button>
@@ -611,6 +628,14 @@
       timer = setTimeout(() => ($("toast").hidden = true), 3800);
     }
     function receive(v) {
+      if(v.videoError){
+        const player=modal.querySelector("video");
+        if(player?.dataset.key===v.videoError){
+          player.dataset.failure=v.message;
+          $("playStatus").textContent="播放失败 · "+v.message+"。可重试或下载后播放。";
+        }
+        return;
+      }
       if (v.error) return toast(v.error);
       if (v.items) {
         items = v.items;
@@ -639,14 +664,57 @@
         if (v.state === "busy") {
           const el = $("s" + v.id);
           if (el) el.textContent = v.msg;
+          else {
+            const group=matched.get(v.id.split("_")[0]);
+            const badge=group && $("s"+group[0].id);
+            if(badge)badge.textContent=v.msg;
+          }
         } else render();
       }
     }
+    const postId=m=>m.id.split("_")[0];
+    const postCount=list=>new Set(list.map(postId)).size;
+    let posts=[],allPosts=new Map(),matched=new Map();
+    function group(list){
+      const groups=new Map();
+      for(const m of list){
+        const key=postId(m);
+        if(!groups.has(key))groups.set(key,[]);
+        groups.get(key).push(m);
+      }
+      for(const g of groups.values())g.sort((a,b)=>Number(a.id.split("_")[1])-Number(b.id.split("_")[1]));
+      return groups;
+    }
+    function counts(group){
+      return [["photo"," 张图片"],["video"," 段视频"],["gif"," 个 GIF"],["text"," 条文字"]]
+        .map(([k,label])=>{const n=group.filter(m=>m.kind===k).length;return n?n+label:""}).filter(Boolean).join(" · ");
+    }
+    function thumbnail(m){
+      const src=local(m)&&m.kind==="photo"?"/"+m.id:m.thumb;
+      return src?'<img loading="lazy" src="'+esc(src)+'" alt="">':"";
+    }
+    function postCard(g){
+      const m=g[0],all=allPosts.get(postId(m)),many=all.length>1;
+      const done=g.filter(ok).length,busy=g.find(x=>x.state==="busy"),bad=g.find(x=>["error","lost"].includes(x.state));
+      const status=busy||bad||g.find(x=>x.state==="wait")||m;
+      const label=busy?busy.msg:bad?labels[bad.state]:g.length>1?'已下载 '+done+'/'+g.length:labels[m.state];
+      const caption=many?counts(all):types[m.kind];
+      const tiles=g.slice(0,4).map((x,i)=>{
+        const extra=i===3&&g.length>4;
+        return '<div class="tile" data-media="'+x.id+'">'+thumbnail(x)+(extra?'<em class="extra">+'+(g.length-4)+'</em>':["video","gif"].includes(x.kind)?'<em>▶</em>':'')+'</div>';
+      }).join("");
+      const selected=g.filter(x=>chosen.has(x.id)).length;
+      return '<article class="'+m.kind+(selected?' chosen':'')+'" data-id="'+m.id+'">'+
+        (g.length>1?'<div class="tiles n'+g.length+'">'+tiles+'</div>':tiles)+
+        '<input type="checkbox" aria-label="选择此帖的匹配附件" '+(selected===g.length?'checked':'')+'><b>'+caption+'</b><p>'+
+        esc(m.title||'@'+m.author)+'</p><div class="row"><small>@'+esc(m.author)+(g.length!==all.length?' · 匹配 '+g.length+' 项':'')+
+        '</small><span title="'+esc(status.msg)+'" class="state right '+(done===g.length?'done':bad?bad.state:'')+'" id="s'+status.id+'">'+esc(label)+'</span></div></article>';
+    }
     function sidebar() {
       const nav = [
-        ["all", "star", "全部收藏", items.length],
-        ["queue", "queue", "下载队列", items.filter(queued).length],
-        ["done", "tick", "已下载", items.filter(ok).length],
+        ["all", "star", "全部收藏", postCount(items)],
+        ["queue", "queue", "下载队列", postCount(items.filter(queued))],
+        ["done", "tick", "已下载", postCount(items.filter(ok))],
       ];
       function btn([k, i, t, n]) {
         return (
@@ -670,7 +738,7 @@
             "#" + c,
             "folder",
             c || "未分类",
-            items.filter((m) => m.cat === c).length,
+            postCount(items.filter((m) => m.cat === c)),
           ]),
         )
         .join("");
@@ -722,7 +790,8 @@
         $("content").scrollTop = 0;
       } else
         chosen = new Set(rows.filter((m) => chosen.has(m.id)).map((m) => m.id));
-      $("count").textContent = rows.length;
+      allPosts=group(items);matched=group(rows);posts=[...matched.values()];
+      $("count").textContent = posts.length+" 帖 · "+rows.length+" 项";
       selectUI();
       drawPage();
       $("empty").hidden = !!rows.length;
@@ -736,59 +805,24 @@
             "登录 X 并同步</button>";
     }
     const pageSize = () => Number($("size").value);
-    const numPages = () => Math.max(1, Math.ceil(rows.length/pageSize()));
-    const pageRows = () => rows.slice((pageNo-1)*pageSize(),pageNo*pageSize());
+    const numPages = () => Math.max(1, Math.ceil(posts.length/pageSize()));
+    const pageGroups=()=>posts.slice((pageNo-1)*pageSize(),pageNo*pageSize());
+    const pageRows=()=>pageGroups().flat();
     function pageSelection(){
       $("selectPage").textContent=pageRows().every(m=>chosen.has(m.id))?"取消本页":"选择本页";
     }
     function drawPage(){
       pageNo=Math.max(1,Math.min(pageNo,numPages()));
-      const page=pageRows();
-      $("pager").hidden=!rows.length;
+      $("pager").hidden=!posts.length;
       $("jump").max=numPages();
       $("jump").value=pageNo;
       $("pages").textContent="/ "+numPages()+" 页";
-      $("range").textContent=((pageNo-1)*pageSize()+1)+"–"+Math.min(pageNo*pageSize(),rows.length)+" / "+rows.length;
+      $("range").textContent=((pageNo-1)*pageSize()+1)+"–"+Math.min(pageNo*pageSize(),posts.length)+" / "+posts.length+" 帖";
       $("prev").disabled=$("first").disabled=pageNo===1;
       $("next").disabled=$("last").disabled=pageNo===numPages();
       pageSelection();
-      $("grid").innerHTML="";
-      $("grid").insertAdjacentHTML(
-        "beforeend",
-        page
-          .map(
-            (m) =>
-              '<article class="' +
-              m.kind +
-              (chosen.has(m.id) ? " chosen" : "") +
-              '" data-id="' +
-              m.id +
-              '">' +
-              (m.thumb
-                ? '<img loading="lazy" src="' +
-                  esc(local(m) && m.kind === "photo" ? "/" + m.id : m.thumb) +
-                  '" alt="">'
-                : "") +
-              '<input type="checkbox" ' +
-              (chosen.has(m.id) ? "checked" : "") +
-              "><b>" +
-              types[m.kind] +
-              "</b><p>" +
-              esc(m.title || "@" + m.author) +
-              '</p><div class="row"><small>@' +
-              esc(m.author) +
-              '</small><span title="' +
-              esc(m.msg) +
-              '" class="state right ' +
-              m.state +
-              '" id="s' +
-              m.id +
-              '">' +
-              esc(m.state === "busy" ? m.msg : labels[m.state]) +
-              "</span></div></article>",
-          )
-          .join(""),
-      );
+      $("grid").innerHTML=pageGroups().map(postCard).join("");
+      for(const input of $("grid").querySelectorAll("article.chosen input:not(:checked)"))input.indeterminate=true;
     }
     function go(n){
       pageNo=Math.trunc(Number(n))||1;
@@ -836,13 +870,17 @@
             fn();
           }),
       );
-      modal.showModal();
+      if(!modal.open)modal.showModal();
     }
     modal.onclose = () => {
       if (!modal.open) modal.innerHTML = "";
     };
     function preview(m) {
-      const src = esc(local(m) ? "/" + m.id : m.url),
+      const album=allPosts.get(postId(m))||[m],pos=album.findIndex(x=>x.id===m.id);
+      const gallery=album.length<2?"":'<div class="gallery"><button id="backMedia" aria-label="上一个附件">◀</button><strong id="position">'+(pos+1)+' / '+album.length+'</strong><div class="strip">'+
+        album.map((x,i)=>'<button data-pos="'+i+'" class="'+(i===pos?'current':'')+'" title="'+types[x.kind]+' '+(i+1)+'">'+thumbnail(x)+'<span>'+(["gif","video"].includes(x.kind)?'▶ ':'')+(i+1)+'</span></button>').join('')+
+        '</div><button id="nextMedia" aria-label="下一个附件">▶</button></div>';
+      const src = esc(local(m) ? "/" + m.id : m.kind==="photo" || !m.url ? m.url : "/stream/"+m.id),
         pic = m.kind === "photo";
       const body =
         m.kind === "text"
@@ -854,7 +892,7 @@
                 ? '<img id="zoom" src="' + src + '">'
                 : '<video controls autoplay playsinline src="' +
                   src +
-                  '"></video>') +
+                  '"></video><small id="playStatus">正在缓冲…</small>') +
               "</div>";
       const actions = [
         ["设置分类", () => category([m.id])],
@@ -868,7 +906,8 @@
       else if (m.state === "wait")
         actions.push(["取消排队", () => send("cancel", { ids: [m.id] })]);
       else if (!ok(m) && m.state !== "busy")
-        actions.push(["下载", () => download([m.id])]);
+        actions.push(["下载当前", () => download([m.id])]);
+      if(album.length>1) actions.push(["下载整帖 ("+album.length+")",()=>download(album.map(x=>x.id))]);
       show(
         "@" +
           m.author +
@@ -877,8 +916,8 @@
           "   ·   " +
           (m.cat || "未分类") +
           "   ·   " +
-          labels[m.state],
-        body +
+          labels[m.state]+(album.length>1?"   ·   "+counts(album):""),
+        body + gallery +
           "<p>" +
           esc(m.title) +
           "</p><small>" +
@@ -887,9 +926,32 @@
         actions,
         true,
       );
+      const player=modal.querySelector("video");
+      if(player){
+        const note=$("playStatus");
+        player.dataset.key=m.id;
+        player.onplaying=()=>note.textContent="";
+        player.onwaiting=()=>note.textContent="正在缓冲…";
+        player.oncanplay=()=>note.textContent=player.paused?"点击播放按钮开始播放":"";
+        player.onerror=()=>note.textContent="播放失败 · "+(player.dataset.failure || (local(m)?"请检查本地文件或视频编码":"网络或解码错误，可重试或下载后播放。"));
+        player.play().catch(e=>{if(e.name==="NotAllowedError")note.textContent="点击播放按钮开始播放";});
+      }
+      if(gallery){
+        const move=delta=>preview(album[(pos+delta+album.length)%album.length]);
+        $("backMedia").onclick=()=>move(-1);
+        $("nextMedia").onclick=()=>move(1);
+        modal.querySelectorAll("[data-pos]").forEach(btn=>btn.onclick=()=>preview(album[Number(btn.dataset.pos)]));
+        modal.querySelector(".current").scrollIntoView({block:"nearest",inline:"center"});
+      }
       if ($("zoom"))
         $("zoom").onclick = () => $("zoom").classList.toggle("big");
     }
+    modal.addEventListener("keydown",e=>{
+      if(!$("nextMedia")||e.target.tagName==="VIDEO")return;
+      if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+        e.preventDefault();$(e.key==="ArrowLeft"?"backMedia":"nextMedia").click();
+      }
+    });
     function category(ids) {
       show(
         "移动到分类",
@@ -937,10 +999,10 @@
       if (card) {
         const id = card.dataset.id;
         if (e.target.tagName === "INPUT") {
-          e.target.checked ? chosen.add(id) : chosen.delete(id);
+          for(const x of matched.get(postId(index.get(id)))) e.target.checked ? chosen.add(x.id) : chosen.delete(x.id);
           card.classList.toggle("chosen", chosen.has(id));pageSelection();
           selectUI();
-        } else preview(index.get(id));
+        } else preview(index.get(e.target.closest("[data-media]")?.dataset.media || id));
         return;
       }
       const b = e.target.closest("button");
@@ -1015,10 +1077,10 @@
           break;
         case "settings":
           show(
-            "设置 · XVault 1.0",
+            "设置 · XVault 1.1.0",
             "<p>下载目录<br>" +
               esc(root) +
-              '</p><p style="margin-top:16px">更改目录只影响之后的下载。重新检查可发现已删除或大小发生变化的文件。</p>',
+              '</p><p style="margin-top:16px">默认只同步新增书签。需要复查旧书签或刷新媒体地址时，可单独执行全量同步。更改目录只影响之后的下载。重新检查可发现已删除或大小发生变化的文件。</p>',
             [
               [
                 "检查文件",
@@ -1027,6 +1089,7 @@
                   toast("已请求检查本地文件");
                 },
               ],
+              ["全量同步", () => send("sync",{full:true})],
               ["选择目录", () => send("choose")],
             ],
           );
@@ -1038,7 +1101,7 @@
           send("sync");
           $("status").hidden = false;
           $("status").textContent =
-            "请在 X 窗口登录并打开书签页，关闭窗口可停止同步。";
+            "正在检查新增书签，首次使用时请在 X 窗口登录。";
           break;
       }
     });

@@ -19,6 +19,7 @@ pub fn open(home: &Path) -> Result<Connection> {
  CREATE TABLE IF NOT EXISTS media(k TEXT PRIMARY KEY, item TEXT,cat TEXT DEFAULT '',state TEXT DEFAULT 'new',path TEXT DEFAULT '',bytes INTEGER DEFAULT 0,msg TEXT DEFAULT '',ord INTEGER,job INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS categories(name TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS settings(root TEXT);
+ CREATE TABLE IF NOT EXISTS synced(k TEXT PRIMARY KEY);
  UPDATE media SET state='wait' WHERE state='busy';")?;
     if root(&db)?.is_empty() {
         db.execute(
@@ -31,7 +32,78 @@ pub fn open(home: &Path) -> Result<Connection> {
                 .to_string_lossy()],
         )?;
     }
+    // Seed the first checkpoint only from a verified, complete legacy run.
+    let previous = fs::read(home.join("sync-summary.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .unwrap_or_default();
+    if previous["mode"].is_null()
+        && previous["stopped"] == true
+        && previous["failed"] == false
+        && (previous["end"] == true
+            || (previous["emptyEnd"] == true && previous["repeated"] == true))
+        && previous["items"].as_u64()
+            == Some(db.query_row("SELECT count(*) FROM media", [], |r| r.get(0))?)
+    {
+        checkpoint(&db)?;
+    }
     Ok(db)
+}
+
+pub fn checkpoint(db: &Connection) -> Result<()> {
+    db.execute("INSERT OR IGNORE INTO synced SELECT k FROM media", [])?;
+    Ok(())
+}
+
+#[derive(Default)]
+pub struct SyncRun {
+    pub incremental: bool,
+    pub overlap: bool,
+    pub done: bool,
+    pub added: usize,
+    order: i64,
+}
+impl SyncRun {
+    pub fn start(db: &Connection, force: bool) -> Result<Self> {
+        Ok(Self {
+            incremental: !force
+                && db.query_row("SELECT EXISTS(SELECT 1 FROM synced)", [], |r| r.get(0))?,
+            order: db.query_row("SELECT coalesce(max(ord),0)+10000000 FROM media", [], |r| {
+                r.get(0)
+            })?,
+            ..Self::default()
+        })
+    }
+    pub fn batch(&mut self, db: &Connection, mut items: Vec<Item>) -> Result<()> {
+        if self.done {
+            return Ok(());
+        }
+        if self.incremental {
+            let mut known = db.prepare_cached("SELECT EXISTS(SELECT 1 FROM synced WHERE k=?)")?;
+            let mut pending = Vec::new();
+            let mut tail = std::collections::HashSet::new();
+            let mut count = 0;
+            for m in items {
+                if known.query_row([&m.id], |r| r.get::<_, bool>(0))? {
+                    tail.insert(m.id.split('_').next().unwrap_or("").to_owned());
+                } else {
+                    tail.clear();
+                    pending.push(m);
+                }
+                count += 1;
+            }
+            // Ignore isolated re-bookmarks, and always ingest an entire mixed batch.
+            self.overlap = count > 0 && (pending.is_empty() || tail.len() >= 3);
+            items = pending;
+        }
+        self.added += ingest(db, items, &mut self.order)?;
+        Ok(())
+    }
+    pub fn finish(&mut self, db: &Connection) -> Result<()> {
+        checkpoint(db)?;
+        self.done = true;
+        Ok(())
+    }
 }
 pub fn root(db: &Connection) -> Result<String> {
     Ok(db
@@ -253,4 +325,54 @@ pub fn safe(s: &str, n: usize) -> String {
         t.insert(0, '_');
     }
     t
+}
+
+#[cfg(test)]
+mod incremental_tests {
+    use super::*;
+    fn posts(ids: &[u32]) -> Vec<Item> {
+        ids.iter()
+            .map(|id| Item {
+                id: format!("{id}_1"),
+                author: "sample".into(),
+                title: "text".into(),
+                kind: "text".into(),
+                date: String::new(),
+                url: String::new(),
+                thumb: String::new(),
+            })
+            .collect()
+    }
+    #[test]
+    fn interrupted_batches_and_rebookmarks() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("xv-increment-{}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        let db = open(&dir)?;
+        let mut first = SyncRun::start(&db, false)?;
+        assert!(!first.incremental);
+        first.batch(&db, posts(&[5, 4, 3, 2, 1]))?;
+        first.finish(&db)?;
+        edit(&db, &json!({"op":"mark","ids":["5_1"]}))?;
+        let mut interrupted = SyncRun::start(&db, false)?;
+        interrupted.batch(&db, posts(&[8, 7, 3]))?;
+        assert!(!interrupted.overlap);
+        let mut retry = SyncRun::start(&db, false)?;
+        retry.batch(&db, posts(&[8, 7, 3]))?;
+        assert!(!retry.overlap);
+        retry.batch(&db, posts(&[6, 5, 4, 2]))?;
+        assert!(retry.overlap);
+        assert_eq!(retry.added, 1);
+        retry.finish(&db)?;
+        let mut next = SyncRun::start(&db, false)?;
+        next.batch(&db, posts(&[8, 7, 6]))?;
+        assert!(next.overlap);
+        assert_eq!(next.added, 0);
+        let data = snapshot(&db, false)?;
+        assert_eq!(data["items"].as_array().unwrap().len(), 8);
+        assert_eq!(data["items"][3]["state"], "manual");
+        assert!(!SyncRun::start(&db, true)?.incremental);
+        drop(db);
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
 }

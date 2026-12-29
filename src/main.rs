@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod download;
 mod library;
+mod stream;
 use anyhow::{bail, ensure, Context, Result};
 use library::*;
 use rusqlite::Connection;
@@ -27,7 +28,7 @@ type Db = Arc<Mutex<Connection>>;
 enum EventMsg {
     Action(Value),
     Data(Value),
-    Sync(Value),
+    Sync(u64, Value),
 }
 type Proxy = EventLoopProxy<EventMsg>;
 fn push(web: &WebView, v: Value) {
@@ -139,19 +140,45 @@ fn run() -> Result<()> {
     let builder = WebViewBuilder::new_with_web_context(&mut ctx);
     #[cfg(feature = "smoke")]
     let builder = builder.with_initialization_script(include_str!("../tests/smoke.js"));
+    let video_client = download::client()?;
+    let feedback = proxy.clone();
     let web = builder
-        .with_custom_protocol("vault".into(), move |_, req| {
+        .with_asynchronous_custom_protocol("vault".into(), move |_, req, reply| {
             if req.uri().path() == "/" {
-                return Response::builder()
-                    .header("Content-Type", "text/html; charset=utf-8")
-                    .body(std::borrow::Cow::Borrowed(
-                        &include_bytes!("../ui/index.html")[..],
-                    ))
-                    .unwrap();
+                reply.respond(
+                    Response::builder()
+                        .header("Content-Type", "text/html; charset=utf-8")
+                        .body(&include_bytes!("../ui/index.html")[..])
+                        .unwrap(),
+                );
+            } else if let Some(key) = req.uri().path().strip_prefix("/stream/") {
+                let key = key.to_owned();
+                let db = d.clone();
+                let c = video_client.clone();
+                let feedback = feedback.clone();
+                thread::spawn(move || {
+                    let res = stream::video(&db, &c, &req).unwrap_or_else(|e| {
+                        let msg = if let Some(err) = e.downcast_ref::<reqwest::Error>() {
+                            if err.is_timeout() {
+                                "网络超时".to_owned()
+                            } else {
+                                "无法连接视频服务器".to_owned()
+                            }
+                        } else {
+                            e.to_string()
+                        };
+                        let _ = feedback
+                            .send_event(EventMsg::Data(json!({"videoError":key,"message":msg})));
+                        Response::builder().status(502).body(vec![]).unwrap()
+                    });
+                    reply.respond(res);
+                });
+            } else {
+                reply.respond(
+                    media(&d, req)
+                        .unwrap_or_else(|_| Response::builder().status(404).body(vec![]).unwrap()),
+                );
             }
-            media(&d, req)
-                .unwrap_or_else(|_| Response::builder().status(404).body(vec![]).unwrap())
-                .map(Into::into)
         })
         .with_navigation_handler(|url| {
             url == "http://vault.localhost/" || url == "vault://localhost/"
@@ -176,8 +203,8 @@ fn run() -> Result<()> {
         let _ = proxy.send_event(EventMsg::Action(json!({"op":"sync"})));
     }
     let mut login: Option<(WebView, Window)> = None;
-    let mut order = 0;
-    let mut added = 0;
+    let mut sync = SyncRun::default();
+    let mut generation = 0u64;
     ev.run(move |event, target, flow| {
         let _keep_lock = &guard;
         *flow = ControlFlow::Wait;
@@ -191,7 +218,9 @@ fn run() -> Result<()> {
                     if window_id == window.id() {
                         *flow = ControlFlow::Exit
                     } else {
+                        generation+=1;
                         login = None;
+                        let added=sync.added;
                         push(
                             &web,
                             json!({"sync":format!("同步窗口已关闭 · 新增 {added} 项"),"end":true}),
@@ -199,18 +228,33 @@ fn run() -> Result<()> {
                     }
                 }
                 Event::UserEvent(EventMsg::Data(v)) => push(&web, v),
-                Event::UserEvent(EventMsg::Sync(v)) => {
+                Event::UserEvent(EventMsg::Sync(session,v)) => {
+                    if generation!=session||sync.done{return Ok(())}
+                    let added=sync.added;
+                    let reached=sync.incremental && sync.overlap && v["progress"]==true;
+                    let completed=reached || v["terminal"]==true || (v["emptyEnd"]==true && v["repeated"]==true);
+                    if completed {
+                        sync.finish(&db.lock().unwrap())?;
+                        if reached {
+                            if let Some((view,_))=&login {
+                                view.evaluate_script("window.__xvaultComplete?.()")?;
+                            }
+                            push(&web,json!({"sync":format!("增量同步完成 · 检查 {} 批 · 新增 {added} 项",v["pages"]),"end":true}));
+                        }
+                    }
                     if v["pages"].is_u64(){
                         let summary=json!({
+                            "mode":if sync.incremental{"incremental"}else{"full"},
+                            "added":added,"checkpointReached":reached,"completed":completed,
                             "lastPosts":v["lastPosts"].as_u64(),
                             "lastEntries":v["lastEntries"].as_u64(),
                             "unavailable":v["unavailable"].as_u64(),
                             "emptyPage":v["emptyPage"].as_bool(),
                             "emptyEnd":v["emptyEnd"].as_bool(),
                             "repeated":v["repeated"].as_bool(),
-                            "batches":v["pages"].as_u64(),"posts":v["posts"].as_u64(),"items":v["attachments"].as_u64(),"end":v["terminal"].as_bool(),"more":v["hasNext"].as_bool(),"failed":v["problem"].as_str().is_some_and(|s|!s.is_empty()),"stopped":v["status"].is_string()});
+                            "batches":v["pages"].as_u64(),"posts":v["posts"].as_u64(),"items":v["attachments"].as_u64(),"end":v["terminal"].as_bool(),"more":v["hasNext"].as_bool(),"failed":v["problem"].as_str().is_some_and(|s|!s.is_empty()),"stopped":completed||v["status"].is_string()});
                         let _=fs::write(home.join("sync-summary.json"),summary.to_string());
-                        if v["progress"]==true{
+                        if v["progress"]==true && !completed{
                             push(&web,json!({"sync":format!("已读取第 {} 批 · {} 条书签 · 本次新增 {added} 项",v["pages"],v["posts"])}));
                         }
                     }
@@ -219,7 +263,8 @@ fn run() -> Result<()> {
                             .iter()
                             .filter_map(|s| serde_json::from_value(s.clone()).ok())
                             .collect();
-                        added += ingest(&db.lock().unwrap(), items, &mut order)?;
+                        sync.batch(&db.lock().unwrap(),items)?;
+                        let added=sync.added;
                         push(&web, json!({"sync":format!("正在同步 · 新增 {added} 项")}));
                     } else if let Some(msg) = v["status"].as_str() {
                         push(
@@ -238,23 +283,11 @@ fn run() -> Result<()> {
                     }
                     match op {
                         "sync" => {
-                            if let Some((view, w)) = &login {
-                                added=0;
-                                w.set_focus();
-                                order = db.lock().unwrap().query_row(
-                                    "SELECT coalesce(max(ord),0)+10000000 FROM media",
-                                    [],
-                                    |r| r.get(0),
-                                )?;
-                                view.load_url("https://x.com/i/bookmarks")?;
-                                return Ok(());
-                            }
-                            added = 0;
-                            order = db.lock().unwrap().query_row(
-                                "SELECT coalesce(max(ord),0)+10000000 FROM media",
-                                [],
-                                |r| r.get(0),
-                            )?;
+                            generation+=1;
+                            let session=generation;
+                            drop(login.take());
+                            sync=SyncRun::start(&db.lock().unwrap(),v["full"]==true)?;
+                            push(&web,json!({"sync":if sync.incremental{"正在检查新增书签…"}else{"正在核对完整历史…"}}));
                             let w = WindowBuilder::new()
                                 .with_title("登录 X · 打开书签页即可同步，关闭此窗口可停止")
                                 .with_inner_size(LogicalSize::new(980., 760.))
@@ -271,7 +304,7 @@ fn run() -> Result<()> {
                                         && req.body().len() < 8000000
                                     {
                                         if let Ok(v) = serde_json::from_str(req.body()) {
-                                            let _ = p.send_event(EventMsg::Sync(v));
+                                            let _ = p.send_event(EventMsg::Sync(session,v));
                                         }
                                     }
                                 })

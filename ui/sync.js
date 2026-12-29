@@ -13,6 +13,12 @@
   const summary=()=>({pages,posts:full.size,attachments:seen.size,lastPosts,lastEntries,emptyPage,unavailable,repeated,emptyEnd,terminal,hasNext,problem});
   const report=status=>send({...summary(),status});
   function fail(reason){problem=reason;paused=true;report(reason)}
+  let caughtUp=false;
+  window.__xvaultComplete=()=>{
+    caughtUp=true;paused=true;finished=true;
+    if(notice)notice.textContent="已同步到上次位置 · 增量同步完成";
+    if(button)button.textContent="完成";
+  };
   let idleTicks = 0,
     paused = false,
     bar,
@@ -32,7 +38,7 @@
     if (batch.length) send(batch);
   }
   function parse(data) {
-    if (!legacyPage() && !historyPage()) return;
+    if (caughtUp || (!legacyPage() && !historyPage())) return;
     if(data?.errors?.length && !data.data)return fail("X 返回错误，请稍后重试");
     let bottom=false,stop=false,entries=false,cursor="",nonCursor=0;
     const before=full.size;
@@ -210,7 +216,7 @@
     }
     if (!bar) {
       idleTicks = 0;
-      finished = paused = terminal || !!problem;
+      finished = paused = caughtUp || terminal || !!problem;
       bar = document.createElement("div");
       bar.style.cssText =
         "position:fixed;z-index:2147483647;bottom:20px;left:18px;background:#192338;color:white;padding:12px 16px;font:14px system-ui;border-radius:14px;box-shadow:0 4px 32px #0005";
@@ -219,7 +225,9 @@
       button.style.cssText =
         "border:none;border-radius:6px;margin-left:12px;padding:6px 12px;background:#69e1bc;cursor:pointer";
       button.onclick = () => {
-        if(terminal || problem){location.reload();return;}
+        if(caughtUp)return;
+        if(terminal){return;}
+        if(problem){location.reload();return;}
         emptyEnd=false;stall=0;paused = !paused;
         finished = false;
         idleTicks = 0;
@@ -227,6 +235,11 @@
       };
       bar.append(notice, button);
       document.body.append(bar);
+    }
+    if(caughtUp){
+      notice.textContent="增量同步完成 · 已检查 "+pages+" 批";
+      button.hidden=true;
+      return;
     }
     if (!paused) {
       if(!pages)scan();
@@ -254,6 +267,7 @@
       seen.size +
       " 项" +
       (terminal?" · 已到末页":emptyEnd?" · 已读至空页":problem?" · "+problem:finished ? " · 暂无新内容" : "");
+    button.hidden=terminal;
     button.textContent = terminal||problem?"重新同步":paused ? "继续同步" : "暂停";
   }, 1550);
 })();
